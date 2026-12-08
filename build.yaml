@@ -1,7 +1,7 @@
 ---
 name: "LAPSE"
 guid: "486090e1-ca92-46e1-8549-9f6bb914a1d0"
-version: "2.2.2.0"
+version: "2.2.3.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Sync subtitles to audio (or subtitle to subtitle) using the LAPSE engine. Open Settings after installing to set it up."
@@ -21,19 +21,22 @@ owner: "rs-jensen"
 artifacts:
 - "Jellyfin.Plugin.Lapse.dll"
 changelog: >
-  Works with LAPSE 2.5.1.
+  Works with LAPSE 2.6.0. Syncing a VobSub no longer leaves a copy of its .sub
+  behind, quantized and large whisper models can be used, and a subtitle that is
+  already in sync is still converted when an encoding is picked.
 
-  Save works again on every Settings tab. It left the spinner going and saved
-  nothing.
+  Subtitles in old code pages are read with the right letters when they are
+  shifted, converted or translated. Danish, German, French, Polish and others
+  could be taken for Arabic or Cyrillic. UTF-16 without a byte order mark is
+  read too.
 
-  Advanced under Sync subtitles fits on a big screen and scrolls, so the top
-  can be reached.
+  Show - 1 no longer picks up the subtitles of Show - 10. The .sub of a VobSub
+  is not listed as a subtitle of its own, and Undo removes it with the .idx.
 
-  Subtitle tools in the player works with a TV remote. Back closes it and the
-  film keeps playing, the arrows move between the buttons, and the focus can be
-  seen on older LG and Samsung TVs. The LAPSE dialogs from an item's menu start
-  on their first field on a TV, and their sliders can be reached.
+  Stopping a bulk run keeps what it had already written under Undo, and an odd
+  character in an engine's error can no longer make the settings unreadable.
 
-  Sync now in the player keeps its result on screen, and the panel follows the
-  subtitle that player has on after a track switch. A failed sync no longer
-  leads with onnxruntime's CPU warning on ARM servers.
+  Subtitle to subtitle overwrites the input when the box is unticked. Saving the
+  settings before they have loaded no longer blanks them. Font and spacing in
+  the player keeps the height, and the panel closes when the next episode
+  starts.
