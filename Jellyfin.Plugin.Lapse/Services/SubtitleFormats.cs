@@ -137,11 +137,20 @@ public static class SubtitleFormats
 
     /// <summary>
     /// Gets whether a path is a subtitle someone could want, not one of our scratch files
-    /// from a sync that's running (".lapse-" somewhere in the name).
+    /// from a sync that's running (".lapse-" somewhere in the name) or the pictures of a VobSub.
     /// </summary>
     public static bool IsRealSubtitle(string? path)
     {
-        return IsSubtitle(path) && !Path.GetFileName(path!).Contains(".lapse-", StringComparison.OrdinalIgnoreCase);
+        return IsSubtitle(path)
+            && !Path.GetFileName(path!).Contains(".lapse-", StringComparison.OrdinalIgnoreCase)
+            && !IsVobSubPictures(path!);
+    }
+
+    // a .sub next to an .idx of the same name holds no times, the .idx is the one to work on
+    private static bool IsVobSubPictures(string path)
+    {
+        return string.Equals(Path.GetExtension(path), ".sub", StringComparison.OrdinalIgnoreCase)
+            && (File.Exists(Path.ChangeExtension(path, ".idx")) || File.Exists(Path.ChangeExtension(path, ".IDX")));
     }
 
     /// <summary>

@@ -20,7 +20,7 @@ namespace Jellyfin.Plugin.Lapse.Engines;
 public static class EngineFormats
 {
     /// <summary>
-    /// What LAPSE 2.5.0 reads (what its --formats prints), written back in the same format.
+    /// What LAPSE 2.6.0 reads (what its --formats prints), written back in the same format.
     /// .sub can be MicroDVD, MPL2 or SubViewer 2, the engine sniffs which. .idx is VobSub,
     /// .itt is iTunes TTML and .stl is EBU or the text STL from DVD Studio Pro. It also
     /// sniffs .txt and .xml but leaves them off, in a media folder those are rarely subtitles

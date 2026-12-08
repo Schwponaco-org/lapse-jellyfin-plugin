@@ -23,21 +23,39 @@ namespace Jellyfin.Plugin.Lapse.Services;
 /// </summary>
 public static class SubtitleEncoding
 {
-    // code pages to try, each with the Unicode block its text should land in if it's the right guess
-    private static readonly (int CodePage, char RangeStart, char RangeEnd)[] Candidates =
+    // Letters of the languages written in each Latin code page. They put different letters on the
+    // same bytes, and it's the language that says which of them make sense together.
+    private static readonly string[] Western =
     {
-        (1256, '؀', 'ۿ'), // Arabic
-        (1251, 'Ѐ', 'ӿ'), // Cyrillic
-        (1253, 'Ͱ', 'Ͽ'), // Greek
-        (1255, '֐', '׿'), // Hebrew
-        (874, '฀', '๿'),  // Thai
-        (1254, 'À', 'ſ'), // Turkish
-        (1250, 'À', 'ſ'), // Central European
-        (1252, 'À', 'ÿ'), // Western European
-        (932, '぀', '鿿'), // Japanese (Shift_JIS), kana and kanji
-        (949, '가', '힣'), // Korean
-        (54936, '一', '鿿'), // Chinese, GB18030 covers GBK
-        (950, '一', '鿿')  // Traditional Chinese (Big5)
+        "æøåéÆØÅÉ", "åäöéÅÄÖÉ", "äöüßÄÖÜ", "éèàçêâîôûëïùœÉÈÀÇÊÂÎÔÛËÏÙŒ", "áéíóúñüÁÉÍÓÚÑÜ", "àèéìòùÀÈÉÌÒÙ",
+        "ãõáéíóúâêôçàÃÕÁÉÍÓÚÂÊÔÇÀ", "ëïéèöóËÏÉÈÖÓ", "áðéíóúýþæöÁÐÉÍÓÚÝÞÆÖ"
+    };
+
+    private static readonly string[] Turkish = { "çğıöşüâîÇĞİÖŞÜ" };
+
+    private static readonly string[] Central =
+    {
+        "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ", "áäčďéíľňóôšťúýžÁÄČĎÉÍĽŇÓÔŠŤÚÝŽ",
+        "áéíóöőúüűÁÉÍÓÖŐÚÜŰ", "čćđšžČĆĐŠŽ", "ăâîşţĂÂÎŞŢ"
+    };
+
+    // Code pages to try: the letters of its languages for a Latin one, otherwise the Unicode block
+    // its text should land in if it's the right guess. The first one wins a tie.
+    private static readonly (int CodePage, char RangeStart, char RangeEnd, string[]? Languages)[] Candidates =
+    {
+        (1252, '\0', '\0', Western),
+        (1254, '\0', '\0', Turkish),
+        (1250, '\0', '\0', Central),
+        (28592, '\0', '\0', Central),
+        (1255, '\u05D0', '\u05EA', null), // Hebrew, only the letters, the Cyrillic capitals land on the rest
+        (1256, '\u0600', '\u06FF', null), // Arabic
+        (1251, '\u0400', '\u04FF', null), // Cyrillic
+        (1253, '\u0370', '\u03FF', null), // Greek
+        (874, '\u0E00', '\u0E7F', null), // Thai
+        (932, '\u3040', '\u9FFF', null), // Japanese (Shift_JIS), kana and kanji
+        (949, '\uAC00', '\uD7A3', null), // Korean
+        (54936, '\u4E00', '\u9FFF', null), // Chinese, GB18030 covers GBK
+        (950, '\u4E00', '\u9FFF', null) // Traditional Chinese (Big5)
     };
 
     private static int _providerRegistered;
@@ -138,6 +156,11 @@ public static class SubtitleEncoding
             return fromBom;
         }
 
+        if (GuessUtf16(bytes) is { } utf16)
+        {
+            return (utf16.GetString(bytes), utf16);
+        }
+
         // valid UTF-8 is basically never anything else, no guessing needed
         if (System.Text.Unicode.Utf8.IsValid(bytes))
         {
@@ -167,6 +190,31 @@ public static class SubtitleEncoding
         return null;
     }
 
+    // UTF-16 with no BOM. Text has no NULs in anything else, here the times and line breaks
+    // put one in every other byte. Same limits as the engine.
+    private static UnicodeEncoding? GuessUtf16(byte[] bytes)
+    {
+        var look = Math.Min(bytes.Length, 4096);
+        var nulls = new int[2];
+
+        for (var i = 0; i < look; i++)
+        {
+            if (bytes[i] == 0)
+            {
+                nulls[i % 2]++;
+            }
+        }
+
+        var pairs = look / 2;
+        if (pairs < 8)
+        {
+            return null;
+        }
+
+        return nulls[1] > pairs * 3 / 10 && nulls[0] <= pairs / 20 ? new UnicodeEncoding(bigEndian: false, byteOrderMark: false)
+            : nulls[0] > pairs * 3 / 10 && nulls[1] <= pairs / 20 ? new UnicodeEncoding(bigEndian: true, byteOrderMark: false)
+            : null;
+    }
 
     private static (string Text, Encoding Encoding) DecodeLegacy(byte[] bytes)
     {
@@ -176,7 +224,7 @@ public static class SubtitleEncoding
         Encoding? bestEncoding = null;
         var bestScore = double.MinValue;
 
-        foreach (var (codePage, rangeStart, rangeEnd) in Candidates)
+        foreach (var (codePage, rangeStart, rangeEnd, languages) in Candidates)
         {
             Encoding encoding;
             try
@@ -190,7 +238,9 @@ public static class SubtitleEncoding
             }
 
             var text = encoding.GetString(bytes);
-            var score = Score(text, rangeStart, rangeEnd);
+            var score = languages is null
+                ? ScoreScript(text, rangeStart, rangeEnd)
+                : languages.Max(letters => ScoreLatin(text, letters));
 
             if (score > bestScore)
             {
@@ -206,40 +256,102 @@ public static class SubtitleEncoding
             : (Encoding.Latin1.GetString(bytes), Encoding.Latin1);
     }
 
-    // + for text inside the script's block, - for signs of a wrong guess (replacement chars, C1 controls)
-    private static double Score(string text, char rangeStart, char rangeEnd)
+    // + for text inside the script's block, - for signs of a wrong guess: replacement chars,
+    // control chars, a letter in the middle of a Latin word, a capital after a small letter
+    private static double ScoreScript(string text, char rangeStart, char rangeEnd)
     {
-        var inScript = 0;
-        var wrong = 0;
+        var points = 0;
         var counted = 0;
 
-        foreach (var c in text)
+        for (var i = 0; i < text.Length; i++)
         {
-            if (c < 0x80 || (c >= '　' && c <= '〿') || (c >= '！' && c <= '｠'))
+            var c = text[i];
+            if (SaysNothing(c))
             {
-                // ASCII is the same in all of these, and so is CJK punctuation, tells us nothing
+                continue;
+            }
+
+            var before = i > 0 ? text[i - 1] : ' ';
+            var after = i + 1 < text.Length ? text[i + 1] : ' ';
+
+            if (c == '\uFFFD' || char.IsControl(c))
+            {
+                points--;
+            }
+            else if (c >= rangeStart && c <= rangeEnd)
+            {
+                if (char.IsAsciiLetter(before) || char.IsAsciiLetter(after) || (char.IsUpper(c) && char.IsLower(before)))
+                {
+                    points--;
+                }
+                else if (before < 0x80 && after < 0x80)
+                {
+                    // on its own, any code page has a letter there
+                    continue;
+                }
+                else
+                {
+                    points++;
+                }
+            }
+
+            counted++;
+        }
+
+        return counted == 0 ? 0 : (double)points / counted;
+    }
+
+    // Accented letters sit among plain ones, and come from one language
+    private static double ScoreLatin(string text, string letters)
+    {
+        var points = 0.0;
+        var counted = 0;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (SaysNothing(c))
+            {
+                continue;
+            }
+
+            var before = i > 0 ? text[i - 1] : ' ';
+            var after = i + 1 < text.Length ? text[i + 1] : ' ';
+            var inWord = char.IsLetter(before) || char.IsLetter(after);
+
+            if (char.IsLetter(c) && inWord)
+            {
+                points += !char.IsAsciiLetter(before) && !char.IsAsciiLetter(after) ? -1
+                    : letters.Contains(c, StringComparison.Ordinal) ? 1
+                    : -1.0 / 3;
+            }
+            else if (c is '¿' or '¡' && char.IsLetter(after))
+            {
+                points++;
+            }
+            else if (c == '\uFFFD' || char.IsControl(c) || (char.IsLetter(before) && char.IsLetter(after)))
+            {
+                points--;
+            }
+            else
+            {
                 continue;
             }
 
             counted++;
-
-            if (c >= rangeStart && c <= rangeEnd)
-            {
-                inScript++;
-            }
-            else if (c == '�' || char.IsControl(c) || (c >= '' && c <= ''))
-            {
-                wrong++;
-            }
         }
 
-        if (counted == 0)
-        {
-            // pure ASCII, they're all the same
-            return 0;
-        }
+        return counted == 0 ? 0 : points / counted;
+    }
 
-        return ((double)inScript / counted) - ((double)wrong / counted);
+    // ASCII, dashes, quotes and CJK punctuation are the same in all the ones they're in
+    private static bool SaysNothing(char c)
+    {
+        return c < 0x80
+            || c is '\u00A0' or '«' or '»'
+            || (c >= '\u2010' && c <= '\u203A')
+            || (c >= '\u3000' && c <= '\u303F')
+            || (c >= '\uFF01' && c <= '\uFF60');
     }
 
     private static void EnsureCodePagesRegistered()

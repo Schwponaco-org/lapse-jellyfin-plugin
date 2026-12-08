@@ -195,6 +195,11 @@ public class SyncHistoryService
             if (entry.WroteNewFile)
             {
                 File.Delete(entry.OutputPath!);
+                if (QuietFile.IsVobSub(entry.OutputPath!))
+                {
+                    QuietFile.TryDelete(Path.ChangeExtension(entry.OutputPath!, ".sub"));
+                }
+
                 MultiEngineSyncService.Forget(entry.OutputPath!);
                 _logger.LogInformation("Reverted a sync by removing {Path}", entry.OutputPath);
             }

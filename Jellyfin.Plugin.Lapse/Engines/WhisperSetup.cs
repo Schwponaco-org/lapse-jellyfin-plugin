@@ -5,6 +5,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Jellyfin.Plugin.Lapse.Engines;
 
@@ -14,8 +15,12 @@ namespace Jellyfin.Plugin.Lapse.Engines;
 /// fails, so a broken setup would cost a full decode on every sync. We check first and leave
 /// the flag off until it works.
 /// </summary>
-public static class WhisperSetup
+public static partial class WhisperSetup
 {
+    // ggml-base.en-q5_1.bin
+    [GeneratedRegex("-q[0-9][^-]*$")]
+    private static partial Regex QuantizedRegex();
+
     /// <summary>
     /// The settings key for the model file.
     /// </summary>
@@ -40,9 +45,9 @@ public static class WhisperSetup
     };
 
     /// <summary>
-    /// Checks the saved whisper settings.
+    /// Checks the saved whisper settings against the LAPSE version installed.
     /// </summary>
-    public static WhisperCheck Check(EngineParameterValues values)
+    public static WhisperCheck Check(EngineParameterValues values, string? version)
     {
         var model = values.GetString(ModelKey);
         if (string.IsNullOrWhiteSpace(model))
@@ -55,6 +60,11 @@ public static class WhisperSetup
             return WhisperCheck.Broken(
                 $"LAPSE works out which whisper model it has from the file name, and can't tell from {Path.GetFileName(model)}. "
                 + "Keep the name whisper.cpp gave it, like ggml-base.en.bin.");
+        }
+
+        if (NeedsLapse26(model) && !(Version.TryParse(version, out var installed) && installed >= new Version(2, 6)))
+        {
+            return WhisperCheck.Broken($"{Path.GetFileName(model)} needs LAPSE 2.6.0 or newer, which is the first to run quantized and large models.");
         }
 
         if (!File.Exists(model))
@@ -80,6 +90,18 @@ public static class WhisperSetup
     /// </summary>
     public static bool IsKnownModelName(string path)
     {
+        return KnownModels.Contains(QuantizedRegex().Replace(ModelName(path), string.Empty), StringComparer.Ordinal);
+    }
+
+    // older builds turn down the -q5_1 on the end, and hand whisper-cli a name for the large ones it doesn't know
+    private static bool NeedsLapse26(string path)
+    {
+        var name = ModelName(path);
+        return name.StartsWith("large-", StringComparison.Ordinal) || QuantizedRegex().IsMatch(name);
+    }
+
+    private static string ModelName(string path)
+    {
         var name = Path.GetFileName(path);
         if (name.StartsWith("ggml-", StringComparison.Ordinal))
         {
@@ -91,7 +113,7 @@ public static class WhisperSetup
             name = name[..^4];
         }
 
-        return KnownModels.Contains(name, StringComparer.Ordinal);
+        return name;
     }
 
     private static string? FindOnPath()

@@ -247,6 +247,40 @@ public class SubtitleTimingTests
     }
 
     [Theory]
+    [InlineData(1252, "Det er Sørens ’hus’ i Århus.\nJeg så på bølgerne, og så gik jeg hjem.")]
+    [InlineData(1252, "Wir müssen über Größe reden.\nSchön, dass du da bist.")]
+    [InlineData(1252, "Où étais-tu cette nuit ?\nÇa va très bien, merci à toi. L’été a été long.")]
+    [InlineData(1252, "¿Qué haces aquí?\nMañana será otro día.")]
+    [InlineData(1252, "It costs £5.")]
+    [InlineData(1252, "Hvað ertu að gera?\nÉg þarf að fara heim núna, það er orðið seint.")]
+    [InlineData(1254, "Merhaba, nasılsın?\nBütün gece neredeydin? Şimdi değil, çok geç.")]
+    [InlineData(1250, "Dobrý den, jak se máte?\nPříliš žluťoučký kůň úpěl ďábelské ódy.")]
+    [InlineData(1250, "Gdzie jest moja żona?\nNie wiem, co się stało. Proszę, pomóż mi.")]
+    [InlineData(1250, "Hol voltál egész éjjel?\nNem tudom, hogy őt hol találod. Köszönöm, fűszer.")]
+    [InlineData(28592, "Gdzie jest moja żona?\nChcę wiedzieć, dokąd są odsyłani. Jesteś pewien, że ktoś śpi?")]
+    [InlineData(1253, "Γεια σου, τι κάνεις;\nΔεν ξέρω πού είναι ο Γιάννης.")]
+    [InlineData(1255, "שלום, מה שלומך?\nאני לא יודע איפה הוא.")]
+    public void EuropeanCodePagesKeepTheirLetters(int source, string lines)
+    {
+        System.Text.Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+        Assert.Equal(Cues(lines), SubtitleEncoding.Decode(System.Text.Encoding.GetEncoding(source).GetBytes(Cues(lines))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Utf16WithoutAByteOrderMarkIsRead(bool bigEndian)
+    {
+        var utf16 = new UnicodeEncoding(bigEndian, byteOrderMark: false);
+
+        var (text, encoding) = SubtitleEncoding.DecodeWithEncoding(utf16.GetBytes(Cues("Hello there\nÆble")));
+
+        Assert.Equal(Cues("Hello there\nÆble"), text);
+        Assert.Empty(encoding.GetPreamble());
+    }
+
+    [Theory]
     [InlineData("é")]
     [InlineData("naïve")]
     [InlineData("Il était naïve.\nSeñor, ¿dónde está la niña?\nIch möchte Ihnen danken, Frau Müller.\nÇa va très bien, merci.")]

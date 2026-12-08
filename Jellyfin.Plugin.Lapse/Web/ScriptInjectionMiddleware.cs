@@ -94,12 +94,10 @@ public class ScriptInjectionMiddleware
         // nothing was sent yet (it all went into the MemoryStream), so headers can still change
         var html = ReadHtmlResponse(context, buffer);
 
-        // nothing usable came back, fall back to the file on disk
-        var fromDisk = false;
-        if (html is null)
+        // nothing usable came back, fall back to the file on disk. A redirect or a 404 stays one.
+        if (html is null && context.Response.StatusCode == StatusCodes.Status200OK)
         {
             html = WebClientInjection.TryReadIndex(GetWebPath());
-            fromDisk = html is not null;
         }
 
         var injected = html is null
@@ -128,11 +126,6 @@ public class ScriptInjectionMiddleware
         }
 
         var bytes = Encoding.UTF8.GetBytes(injected);
-
-        if (fromDisk)
-        {
-            context.Response.StatusCode = StatusCodes.Status200OK;
-        }
 
         context.Response.ContentType = "text/html; charset=utf-8";
         context.Response.ContentLength = bytes.Length;

@@ -106,6 +106,39 @@ public class SubtitleLocatorTests
     }
 
     [Fact]
+    public void ThePicturesOfAVobSubAreNotASubtitleOfTheirOwn()
+    {
+        var folder = TestHost.NewFolder();
+        Touch(Path.Combine(folder, "Film.mkv"));
+        var index = Touch(Path.Combine(folder, "Film.en.idx"));
+        var pictures = Touch(Path.Combine(folder, "Film.en.sub"));
+        var microDvd = Touch(Path.Combine(folder, "Film.da.sub"));
+
+        var item = Item(
+            Path.Combine(folder, "Film.mkv"),
+            new MediaStream { Type = MediaStreamType.Subtitle, Index = 0, Path = pictures, IsExternal = true });
+        var found = new SubtitleLocator().GetExternalSubtitles(item).Select(s => s.Path);
+
+        Assert.Equal(new[] { microDvd, index }, found.OrderBy(p => p, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Show - 1", "Show - 10")]
+    [InlineData("Movie", "Movie 2")]
+    public void ASubtitleGoesToTheVideoItIsNamedAfter(string first, string second)
+    {
+        var folder = TestHost.NewFolder();
+        Touch(Path.Combine(folder, first + ".mkv"));
+        Touch(Path.Combine(folder, second + ".mkv"));
+        var firstSub = Touch(Path.Combine(folder, first + ".en.srt"));
+        var secondSub = Touch(Path.Combine(folder, second + ".en.srt"));
+        var locator = new SubtitleLocator();
+
+        Assert.Equal(new[] { firstSub }, locator.GetExternalSubtitles(Item(Path.Combine(folder, first + ".mkv"))).Select(s => s.Path));
+        Assert.Equal(new[] { secondSub }, locator.GetExternalSubtitles(Item(Path.Combine(folder, second + ".mkv"))).Select(s => s.Path));
+    }
+
+    [Fact]
     public void ASubtitleDeletedSinceTheLastScanIsNotOffered()
     {
         var folder = TestHost.NewFolder();

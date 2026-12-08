@@ -325,6 +325,12 @@ public class MultiEngineSyncService
                 if (!string.Equals(winner.Path, destination, StringComparison.Ordinal))
                 {
                     File.Move(winner.Path, destination, overwrite: true);
+
+                    var pictures = Path.ChangeExtension(winner.Path, ".sub");
+                    if (QuietFile.IsVobSub(winner.Path) && File.Exists(pictures))
+                    {
+                        File.Move(pictures, Path.ChangeExtension(destination, ".sub"), overwrite: true);
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -333,7 +339,7 @@ public class MultiEngineSyncService
                 return new CandidateDecision { Message = "Could not write the subtitle you chose: " + ex.Message };
             }
 
-            var removed = set.Candidates.Count(c => !string.Equals(c.Path, winner.Path, StringComparison.Ordinal) && QuietFile.TryDelete(c.Path));
+            var removed = set.Candidates.Count(c => !string.Equals(c.Path, winner.Path, StringComparison.Ordinal) && QuietFile.TryDeleteSubtitle(c.Path));
             config.PendingCandidates.Remove(set);
 
             // normal bookkeeping, so the item counts as synced and Undo works like for any sync
@@ -462,7 +468,7 @@ public class MultiEngineSyncService
             var removed = 0;
             foreach (var set in matches)
             {
-                removed += set.Candidates.Count(c => !string.Equals(c.Path, keepPath, StringComparison.Ordinal) && QuietFile.TryDelete(c.Path));
+                removed += set.Candidates.Count(c => !string.Equals(c.Path, keepPath, StringComparison.Ordinal) && QuietFile.TryDeleteSubtitle(c.Path));
                 config.PendingCandidates.Remove(set);
             }
 

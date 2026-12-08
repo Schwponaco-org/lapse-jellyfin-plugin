@@ -106,7 +106,7 @@ public partial class LapseController
         // only worth a word when this engine has whisper settings and a build that takes them
         if (installed && descriptor.Parameters.Exists(p => p.Key == WhisperSetup.ModelKey) && runtime.HasFlag("--whisper"))
         {
-            var whisper = WhisperSetup.Check(values);
+            var whisper = WhisperSetup.Check(values, runtime.Version);
             info.WhisperProblem = whisper.Problem;
             info.WhisperReady = whisper.Usable;
         }

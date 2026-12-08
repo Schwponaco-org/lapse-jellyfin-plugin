@@ -1858,8 +1858,15 @@
             clearInterval(panelWatchdog);
         }
 
+        var startedOn = playingItemId();
+
         panelWatchdog = setInterval(function () {
-            if (panelIsOpen() && !document.querySelector('video')) {
+            // the next episode plays in the same video element, and the panel would save to the last one
+            var itemId = playingItemId();
+            var moved = startedOn && itemId && itemId !== startedOn;
+            startedOn = startedOn || itemId;
+
+            if (panelIsOpen() && (moved || !document.querySelector('video'))) {
                 closePlayerPanel();
                 return;
             }
@@ -1871,6 +1878,17 @@
                 }
             }
         }, 1000);
+    }
+
+    function playingItemId() {
+        try {
+            var manager = playbackManager();
+            var player = manager && manager.getCurrentPlayer();
+            var item = player && manager.currentItem(player);
+            return item ? item.Id : null;
+        } catch (err) {
+            return null;
+        }
     }
 
     function openPlayerPanel() {
@@ -2830,13 +2848,16 @@
                 FontFamily: overlay.querySelector('#lapseAppearanceFont').value,
                 TextColor: overlay.querySelector('#lapseAppearanceColor').value,
                 BackgroundColor: appearance.BackgroundColor || '#00000080',
-                BackgroundEnabled: overlay.querySelector('#lapseAppearanceBackground').checked
+                BackgroundEnabled: overlay.querySelector('#lapseAppearanceBackground').checked,
+                VerticalPositionPercent: appearance.VerticalPositionPercent || 0
             };
         }
 
         overlay.querySelector('#lapseAppearanceDyslexic').addEventListener('click', function () {
             closeDialog(overlay);
-            saveMyAppearance(DYSLEXIC_PRESET, 'Subtitles are now dyslexia-friendly, for you.');
+            saveMyAppearance(Object.assign({}, DYSLEXIC_PRESET, {
+                VerticalPositionPercent: appearance.VerticalPositionPercent || 0
+            }), 'Subtitles are now dyslexia-friendly, for you.');
         });
 
         overlay.querySelector('#lapseAppearanceReset').addEventListener('click', function () {
@@ -3096,6 +3117,7 @@
                 : '') +
             (textual.length === 0
                 ? '<div class="fieldDescription"><strong>None of these tracks can be extracted.</strong> They need OCR first, with something like Subtitle Edit.</div>'
+                : !(accessInfo && accessInfo.IsAdministrator) ? ''
                 : '<label class="emby-checkbox-label lapseStackedCheck">' +
                   '  <input type="checkbox" is="emby-checkbox" id="lapseExtractRemove" />' +
                   '  <span>Also remove those tracks from the video file</span>' +
@@ -3334,8 +3356,8 @@
     // Same arithmetic the server does, so the preview matches what Apply will produce
     // without a round trip on every keystroke.
     function shiftTimingLine(line, offsetMs) {
-        return line.replace(/(\d{1,3}):(\d{2}):(\d{2})([,.])(\d{1,3})/g, function (all, h, m, s, sep, frac) {
-            var total = (parseInt(h, 10) * 3600000) + (parseInt(m, 10) * 60000) +
+        return line.replace(/(?:(\d{1,3}):)?(\d{2}):(\d{2})([,.])(\d{1,3})/g, function (all, h, m, s, sep, frac) {
+            var total = (parseInt(h || 0, 10) * 3600000) + (parseInt(m, 10) * 60000) +
                 (parseInt(s, 10) * 1000) + parseInt((frac + '00').slice(0, 3), 10) + offsetMs;
 
             if (total < 0) {
@@ -3348,7 +3370,10 @@
                 : frac.length === 1 ? Math.floor(ms / 100)
                 : ms;
 
-            return pad(Math.floor(total / 3600000), h.length) + ':' +
+            // a .vtt time may leave the hours out, until there is one
+            var hours = Math.floor(total / 3600000);
+
+            return (h || hours ? pad(hours, h ? h.length : 2) + ':' : '') +
                 pad(Math.floor(total / 60000) % 60, 2) + ':' +
                 pad(Math.floor(total / 1000) % 60, 2) + sep +
                 pad(fraction, frac.length);

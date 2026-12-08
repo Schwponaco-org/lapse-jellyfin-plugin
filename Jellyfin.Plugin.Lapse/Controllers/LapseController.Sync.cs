@@ -370,8 +370,13 @@ public partial class LapseController
             return BadRequest("A request body is required");
         }
 
-        var started = request.Scope == BulkSyncScope.Folder && request.FolderId.HasValue
-            ? _queueManager.EnqueueFolder(request.FolderId.Value)
+        if (request.Scope == BulkSyncScope.Folder && !request.FolderId.HasValue)
+        {
+            return BadRequest("Pick a folder to sync");
+        }
+
+        var started = request.Scope == BulkSyncScope.Folder
+            ? _queueManager.EnqueueFolder(request.FolderId!.Value)
             : _queueManager.EnqueueLibrary();
 
         return started ? Accepted() : Conflict("A sync job is already running, or there were no eligible items to sync");
@@ -464,7 +469,7 @@ public partial class LapseController
             return BadRequest("That item isn't a series or a season");
         }
 
-        var episodes = _seriesSyncService.GetEpisodes(item).FindAll(_libraryService.IsEligible);
+        var episodes = _seriesSyncService.GetEpisodes(item).FindAll(e => _libraryService.IsEligible(e) && GetVisibleItem(e.Id) is not null);
         if (episodes.Count == 0)
         {
             return Conflict("No episodes here are eligible for syncing. Check the library is turned on and nothing is skipped");
