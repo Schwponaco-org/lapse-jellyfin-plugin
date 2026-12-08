@@ -290,7 +290,7 @@ public partial class LapseController
 
         return folder is not null
             && string.Equals(Path.GetDirectoryName(path), folder, StringComparison.Ordinal)
-            && Path.GetFileName(path).StartsWith(stem, StringComparison.Ordinal);
+            && Path.GetFileName(path).StartsWith(stem + ".", StringComparison.Ordinal);
     }
 
     /// <summary>

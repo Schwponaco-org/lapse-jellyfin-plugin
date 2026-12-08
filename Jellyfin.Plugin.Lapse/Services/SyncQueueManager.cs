@@ -473,7 +473,7 @@ public partial class SyncQueueManager : IDisposable
 
             record.Status = status;
             record.LastSyncUtc = now;
-            record.LastError = error;
+            record.LastError = XmlSafe(error);
             record.Mode = result?.Mode;
             record.Penalty = result?.Penalty;
             record.OffsetMs = result?.OffsetMs;
@@ -499,6 +499,15 @@ public partial class SyncQueueManager : IDisposable
         }
 
         return added;
+    }
+
+    // The record is kept as XML, and a control character an engine printed writes fine but makes
+    // the whole configuration unreadable at the next start.
+    private static string? XmlSafe(string? text)
+    {
+        return text is null
+            ? null
+            : string.Concat(text.EnumerateRunes().Where(r => !r.IsBmp || System.Xml.XmlConvert.IsXmlChar((char)r.Value)));
     }
 
     /// <summary>
@@ -740,15 +749,28 @@ public partial class SyncQueueManager : IDisposable
             return false;
         }
 
+        var results = new List<SyncResult>();
+        var syncedPaths = new List<string>();
+
+        // what was already written when it stopped, so it can still be undone
+        void Keep(MovieSyncStatus status, string message)
+        {
+            var written = SaveRecord(itemId, status, message, results.LastOrDefault(), syncedPaths, deferSave: true, results);
+            lock (_lock)
+            {
+                _runFiles.AddRange(written);
+            }
+        }
+
         try
         {
-            return await SyncOneAsync(itemId, token).ConfigureAwait(false);
+            return await SyncOneAsync(itemId, results, syncedPaths, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            // the engine writes to a temp file and moves it at the end, so nothing on disk changed
+            // the engine writes to a temp file and moves it at the end, so the one it was on is untouched
             SetItemStatus(itemId, QueueItemStatus.Cancelled);
-            SaveRecord(itemId, MovieSyncStatus.Pending, "Stopped before this item finished", deferSave: true);
+            Keep(MovieSyncStatus.Pending, "Stopped before this item finished");
             return false;
         }
         catch (Exception ex)
@@ -760,7 +782,7 @@ public partial class SyncQueueManager : IDisposable
 
             try
             {
-                SaveRecord(itemId, MovieSyncStatus.Failed, ex.Message, deferSave: true);
+                Keep(MovieSyncStatus.Failed, ex.Message);
             }
             catch (Exception saveEx)
             {
@@ -937,7 +959,7 @@ public partial class SyncQueueManager : IDisposable
         return !failed;
     }
 
-    private async Task<bool> SyncOneAsync(Guid itemId, CancellationToken cancellationToken)
+    private async Task<bool> SyncOneAsync(Guid itemId, List<SyncResult> results, List<string> syncedPaths, CancellationToken cancellationToken)
     {
         SetItemStatus(itemId, QueueItemStatus.Running);
 
@@ -957,6 +979,12 @@ public partial class SyncQueueManager : IDisposable
         // a sidecar from an earlier sync gets rewritten along with its original
         var allPaths = subtitles.ConvertAll(s => s.Path);
         subtitles.RemoveAll(s => EngineRunner.IsSidecarOfAnother(s.Path, allPaths));
+
+        // nor the answers someone has yet to choose between
+        var waiting = MultiEngineSyncService.GetPendingFor(itemId)
+            .SelectMany(set => set.Candidates.Select(c => c.Path).Where(path => !string.Equals(path, set.OriginalPath, StringComparison.Ordinal)))
+            .ToHashSet(StringComparer.Ordinal);
+        subtitles.RemoveAll(s => waiting.Contains(s.Path));
 
         if (subtitles.Count == 0)
         {
@@ -1011,8 +1039,6 @@ public partial class SyncQueueManager : IDisposable
         string? lastError = null;
         string? lastSkip = null;
         var doubted = false; // skipped because the engine was unsure, not because it was already right
-        var results = new List<SyncResult>();
-        var syncedPaths = new List<string>();
         var converted = 0;
 
         foreach (var subtitle in subtitles)

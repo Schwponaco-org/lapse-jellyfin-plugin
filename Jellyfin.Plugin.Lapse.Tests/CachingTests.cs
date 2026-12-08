@@ -27,6 +27,24 @@ public class CachingTests
     }
 
     [Fact]
+    public void AnOddCharacterInAnErrorDoesNotBreakTheConfiguration()
+    {
+        var plugin = TestHost.Plugin;
+        var itemId = Guid.NewGuid();
+
+        // what an engine quoting a binary subtitle can leave on stderr
+        SyncQueueManager.SaveRecord(itemId, MovieSyncStatus.Failed, "No timestamps in \u001b[1m\u0000\ud83d");
+
+        using var stream = new MemoryStream();
+        var serializer = new System.Xml.Serialization.XmlSerializer(plugin.Configuration.GetType());
+        serializer.Serialize(stream, plugin.Configuration);
+        stream.Position = 0;
+
+        Assert.NotNull(serializer.Deserialize(stream));
+        Assert.Equal("No timestamps in [1m\ufffd", plugin.Configuration.FindRecord(itemId)!.LastError);
+    }
+
+    [Fact]
     public void RecordIndexFindsAddsAndFollowsTheList()
     {
         var config = new PluginConfiguration();

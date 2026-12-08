@@ -322,7 +322,7 @@ public class ReadableSubtitleService
 
         try
         {
-            return Directory.EnumerateFiles(folder, stem + "*" + BackupExtension);
+            return Directory.EnumerateFiles(folder, stem + ".*" + BackupExtension);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

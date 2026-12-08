@@ -455,7 +455,7 @@ public class EngineRunner
 
             var ffmpegDirectory = GetFfmpegDirectory();
             var parameters = ResolveParameters(engine);
-            var environment = engine.GetEnvironment(parameters);
+            var environment = engine.GetEnvironment(parameters, runtime.Version);
             var ignoreEmbedded = IsOwnTrack(referencePath, subtitlePath);
 
             EngineRunOptions BuildOptions(bool forceAnyway) => new()
@@ -601,11 +601,10 @@ public class EngineRunner
             // in place, an explicit destination or format change means a new file was wanted.
             if (IsAlreadyInSync(result) && string.IsNullOrWhiteSpace(destinationOverride) && outputFormat is null)
             {
-                result.Skipped = true;
-
                 // near zero only means "already right" when the engine trusts its answer
                 if (result.LowConfidence && !skipConfidencePolicy && config?.LowConfidenceAction != LowConfidenceAction.OverwriteAnyway)
                 {
+                    result.Skipped = true;
                     result.Unconfirmed = false;
                     _logger.LogInformation(
                         "{Engine} came back {Verdict} on {Subtitle} with an offset of {Offset}ms, too doubtful to call it in sync and too small to be worth a file",
@@ -616,14 +615,45 @@ public class EngineRunner
                     return result;
                 }
 
-                result.AlreadyInSync = true;
-                _logger.LogInformation(
-                    "{Engine} found {Subtitle} is already in sync (offset {Offset}ms, tolerance {Tolerance}ms), leaving it alone",
-                    engine.Descriptor.DisplayName,
-                    subtitlePath,
-                    result.OffsetMs,
-                    config?.AlreadyInSyncToleranceMs);
-                return result;
+                if (!await RecodeAsync().ConfigureAwait(false))
+                {
+                    result.Skipped = true;
+                    result.AlreadyInSync = true;
+                    _logger.LogInformation(
+                        "{Engine} found {Subtitle} is already in sync (offset {Offset}ms, tolerance {Tolerance}ms), leaving it alone",
+                        engine.Descriptor.DisplayName,
+                        subtitlePath,
+                        result.OffsetMs,
+                        config?.AlreadyInSyncToleranceMs);
+                    return result;
+                }
+
+                // only the letters changed, the timing in the work file is the original's
+                result.OffsetMs = 0;
+            }
+
+            // Writes the subtitle to the work file in the encoding picked in the settings, with
+            // its timing as it was. False when none is picked or the file is in it already.
+            async Task<bool> RecodeAsync()
+            {
+                var encoding = parameters.GetString("encoding");
+                if (!IsLapse(engine) || encoding.Length == 0 || !runtime.HasFlag("--encoding") || !runtime.HasFlag("--shift"))
+                {
+                    return false;
+                }
+
+                var recode = await ProcessRunner
+                    .RunAsync(enginePath, new[] { "--shift", "0", "--json", "--no-backup", "--encoding", encoding, "--output", workPath, engineInput }, null, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (recode.ExitCode != 0 || !File.Exists(workPath))
+                {
+                    return false;
+                }
+
+                var before = await File.ReadAllBytesAsync(engineInput, cancellationToken).ConfigureAwait(false);
+                var after = await File.ReadAllBytesAsync(workPath, cancellationToken).ConfigureAwait(false);
+                return !before.SequenceEqual(after);
             }
 
             result.BackupPath = TakeBackup(destination, resolvedOutputMode);
@@ -767,7 +797,16 @@ public class EngineRunner
     // older LAPSE builds always write next to whatever they edit (newer ones take --no-backup).
     private void CleanUp(string workPath)
     {
-        foreach (var path in new[] { workPath, workPath + ".bak", UnsureBeside(workPath) })
+        var paths = new List<string> { workPath, workPath + ".bak", UnsureBeside(workPath) };
+
+        // LAPSE 2.6.0 copies a VobSub's pictures next to whatever --output says
+        if (string.Equals(Path.GetExtension(workPath), ".idx", StringComparison.OrdinalIgnoreCase))
+        {
+            paths.Add(Path.ChangeExtension(workPath, ".sub"));
+            paths.Add(Path.ChangeExtension(UnsureBeside(workPath), ".sub"));
+        }
+
+        foreach (var path in paths)
         {
             try
             {

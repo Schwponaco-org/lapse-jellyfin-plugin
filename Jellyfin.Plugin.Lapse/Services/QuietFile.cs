@@ -33,4 +33,30 @@ internal static class QuietFile
 
         return false;
     }
+
+    /// <summary>
+    /// Deletes a subtitle we wrote, and the copied pictures that go with it when it's a VobSub.
+    /// </summary>
+    public static bool TryDeleteSubtitle(string path)
+    {
+        if (!TryDelete(path))
+        {
+            return false;
+        }
+
+        if (IsVobSub(path))
+        {
+            TryDelete(Path.ChangeExtension(path, ".sub"));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Says whether a path is the .idx half of a VobSub.
+    /// </summary>
+    public static bool IsVobSub(string path)
+    {
+        return string.Equals(Path.GetExtension(path), ".idx", StringComparison.OrdinalIgnoreCase);
+    }
 }

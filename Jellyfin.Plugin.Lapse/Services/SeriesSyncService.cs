@@ -167,7 +167,8 @@ public class SeriesSyncService
     /// </summary>
     public static SubtitleOption? MatchReference(BaseItem episode, IReadOnlyList<SubtitleOption> subtitles, string key)
     {
-        return subtitles.FirstOrDefault(s => string.Equals(BuildKey(episode, s), key, StringComparison.OrdinalIgnoreCase));
+        // the forced and full track of a language share a key, and a handful of signs is a poor reference
+        return subtitles.OrderBy(s => SubtitleTrackFlags.TitleSaysForced(Path.GetFileName(s.Path))).FirstOrDefault(s => string.Equals(BuildKey(episode, s), key, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

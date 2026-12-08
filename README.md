@@ -81,7 +81,7 @@ A split file gets one offset per part, and the result says where each part went,
 
 ### Busy soundtracks
 
-Voice detection hears a voice, not whether it says anything, so music, crowds and shouting all count as speech. With LAPSE 2.3.0 you can point the engine's advanced settings at a [whisper.cpp](https://github.com/ggml-org/whisper.cpp) model, and LAPSE then only trusts the stretches where whisper hears words. LAPSE doesn't ship whisper.cpp, so you need `whisper-cli` on the server as well, either on the PATH or set under **whisper-cli program**. Keep the model's own file name (`ggml-base.en.bin` for English, `ggml-base.bin` for anything else), that's how LAPSE knows which one it is.
+Voice detection hears a voice, not whether it says anything, so music, crowds and shouting all count as speech. With LAPSE 2.3.0 you can point the engine's advanced settings at a [whisper.cpp](https://github.com/ggml-org/whisper.cpp) model, and LAPSE then only trusts the stretches where whisper hears words. LAPSE doesn't ship whisper.cpp, so you need `whisper-cli` on the server as well, either on the PATH or set under **whisper-cli program**. Keep the model's own file name (`ggml-base.en.bin` for English, `ggml-base.bin` for anything else), that's how LAPSE knows which one it is. Quantized models (`ggml-base-q5_1.bin`) and the large ones need LAPSE 2.6.0.
 
 The first sync of a film transcribes it, about two minutes for a two hour film on a recent machine and a lot longer on a small server without a GPU. After that it's cached. If the model or `whisper-cli` can't be found, the engine card says so and syncs carry on without it.
 
@@ -169,7 +169,7 @@ The item menu entries are for admins by default. Under **Settings > Access** you
 
 ## Subtitle formats
 
-LAPSE reads and writes `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub` (MicroDVD, MPL2 and SubViewer 2), `.mpl2`, `.sup` (PGS), `.sbv`, `.idx` (VobSub), `.smi` and `.sami`, `.ttml` and `.dfxp`, and from 2.5.0 `.itt` (iTunes Timed Text), in upper or lower case. Every file is written back in the format it came in. LAPSE 2.5.0 also reads TTML saved as `.xml`. The plugin leaves `.xml` out of its lists, since most of those next to a video are metadata, but you can pick one in **Subtitle to subtitle**.
+LAPSE reads and writes `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub` (MicroDVD, MPL2 and SubViewer 2), `.mpl2`, `.sup` (PGS), `.sbv`, `.idx` (VobSub, with its `.sub` beside it), `.smi` and `.sami`, `.ttml` and `.dfxp`, and from 2.5.0 `.itt` (iTunes Timed Text), in upper or lower case. Every file is written back in the format it came in. LAPSE 2.5.0 also reads TTML saved as `.xml`. The plugin leaves `.xml` out of its lists, since most of those next to a video are metadata, but you can pick one in **Subtitle to subtitle**.
 
 Three formats share `.sub`, so the engine looks inside the file to tell them apart:
 
@@ -185,11 +185,11 @@ LAPSE also reads the broadcast formats `.stl` (EBU STL, and from 2.5.0 the text 
 
 ### Text encoding
 
-A synced subtitle goes back out in the encoding it came in, so a Windows-1252 file stays Windows-1252 and a UTF-8 file stays UTF-8. Shifting by hand keeps the encoding and the line endings too. If you'd like everything in one encoding, **Write every result in one encoding** in the engine's advanced settings converts every result to UTF-8, UTF-16 or Latin-1. The engine can't tell one old 8-bit code page from another, so that works for Western European subtitles and goes wrong for Cyrillic and CJK ones stored in those code pages.
+A synced subtitle goes back out in the encoding it came in, so a Windows-1252 file stays Windows-1252 and a UTF-8 file stays UTF-8. Shifting by hand keeps the encoding and the line endings too. If you'd like everything in one encoding, **Write every result in one encoding** in the engine's advanced settings converts every result to UTF-8, UTF-16 or Latin-1, and a subtitle that's already in sync is converted too. From LAPSE 2.6.0 the engine tells the old 8-bit code pages apart by their letters, so Western European, Central European and Cyrillic subtitles come out right. CJK code pages aren't recognised and come out with the wrong letters.
 
 ## Engines
 
-- **LAPSE** is the engine this plugin is built around and the one to use. It works out on its own whether a subtitle is early, drifting or cut differently, tells you how sure it is, and reads the most formats. Every download is checked against the checksums published with the release. Bulk runs in one process need LAPSE 2.2.3, moving a subtitle between copies and whisper need 2.3.0, and shifting formats other than `.srt`, `.vtt`, `.ass` and `.ssa`, `.itt`, TTML saved as `.xml` and the Alpine build need 2.5.0. The thread limit needs 2.5.1. The engine card says when a setting needs a newer build than the one installed.
+- **LAPSE** is the engine this plugin is built around and the one to use. It works out on its own whether a subtitle is early, drifting or cut differently, tells you how sure it is, and reads the most formats. Every download is checked against the checksums published with the release. Bulk runs in one process need LAPSE 2.2.3, moving a subtitle between copies and whisper need 2.3.0, and shifting formats other than `.srt`, `.vtt`, `.ass` and `.ssa`, `.itt`, TTML saved as `.xml` and the Alpine build need 2.5.0. The thread limit needs 2.5.1, and quantized and large whisper models need 2.6.0. The engine card says when a setting needs a newer build than the one installed.
 - **alass** splits a file into sections and times each one separately, which suits recordings cut around ad breaks. Linux and Windows on x86-64.
 - **ffsubsync** shifts the whole subtitle and can fix framerate mismatches. Linux, Windows and macOS.
 

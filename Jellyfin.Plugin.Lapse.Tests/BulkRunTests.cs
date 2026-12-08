@@ -153,6 +153,26 @@ public class BulkRunTests
     }
 
     [Fact]
+    public void UndoingAVobSubTakesItsPicturesToo()
+    {
+        var folder = TestHost.NewFolder();
+        var written = Path.Combine(folder, "Film.en.shifted.idx");
+        var pictures = Path.Combine(folder, "Film.en.shifted.sub");
+        var original = Path.Combine(folder, "Film.en.sub");
+        foreach (var path in new[] { written, pictures, original })
+        {
+            File.WriteAllText(path, "x");
+        }
+
+        var entry = new SyncHistoryEntry { ItemId = Guid.NewGuid(), OutputPath = written, WroteNewFile = true, OutputWriteUtc = File.GetLastWriteTimeUtc(written) };
+        SyncHistoryService.Append(TestHost.Plugin.Configuration, entry);
+        var service = new SyncHistoryService(TestHost.ApplicationPaths, NullLogger<SyncHistoryService>.Instance);
+
+        Assert.Equal("Deleted Film.en.shifted.idx.", service.Revert(entry.Id));
+        Assert.Equal(new[] { original }, Directory.GetFiles(folder));
+    }
+
+    [Fact]
     public void KeepsOnlyTheLastFewRuns()
     {
         var service = new SyncHistoryService(TestHost.ApplicationPaths, NullLogger<SyncHistoryService>.Instance);

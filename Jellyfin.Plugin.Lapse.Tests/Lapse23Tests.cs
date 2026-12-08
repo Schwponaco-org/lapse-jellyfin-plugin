@@ -80,35 +80,52 @@ public class Lapse23Tests
         var ready = Values((WhisperSetup.ModelKey, model), (WhisperSetup.CliKey, cli));
         var args = engine.BuildArguments(Options(runtime, ready));
         Assert.Equal(model, args[args.ToList().IndexOf("--whisper") + 1]);
-        Assert.Equal(cli, engine.GetEnvironment(ready)[WhisperSetup.CliVariable]);
+        Assert.Equal(cli, engine.GetEnvironment(ready, "2.3.0")[WhisperSetup.CliVariable]);
 
         // an older build, nothing set, a name LAPSE can't read, a missing file, no whisper-cli
         Assert.DoesNotContain("--whisper", engine.BuildArguments(Options(Runtime("--output", "--json"), ready)));
         Assert.DoesNotContain("--whisper", engine.BuildArguments(Options(runtime, Values())));
-        Assert.False(WhisperSetup.Check(Values()).Configured);
+        Assert.False(WhisperSetup.Check(Values(), "2.3.0").Configured);
 
         var renamed = Values((WhisperSetup.ModelKey, Touch(folder, "english.bin")), (WhisperSetup.CliKey, cli));
         Assert.DoesNotContain("--whisper", engine.BuildArguments(Options(runtime, renamed)));
-        Assert.Contains("ggml-base.en.bin", WhisperSetup.Check(renamed).Problem, StringComparison.Ordinal);
+        Assert.Contains("ggml-base.en.bin", WhisperSetup.Check(renamed, "2.3.0").Problem, StringComparison.Ordinal);
 
         var missing = Values((WhisperSetup.ModelKey, Path.Combine(folder, "ggml-small.bin")), (WhisperSetup.CliKey, cli));
         Assert.DoesNotContain("--whisper", engine.BuildArguments(Options(runtime, missing)));
-        Assert.Contains("no whisper model", WhisperSetup.Check(missing).Problem, StringComparison.Ordinal);
+        Assert.Contains("no whisper model", WhisperSetup.Check(missing, "2.3.0").Problem, StringComparison.Ordinal);
 
         var noCli = Values((WhisperSetup.ModelKey, model), (WhisperSetup.CliKey, Path.Combine(folder, "nope")));
         Assert.DoesNotContain("--whisper", engine.BuildArguments(Options(runtime, noCli)));
-        Assert.Empty(engine.GetEnvironment(noCli));
+        Assert.Empty(engine.GetEnvironment(noCli, "2.3.0"));
     }
 
     [Theory]
     [InlineData("ggml-base.en.bin", true)]
     [InlineData("/models/ggml-large-v3-turbo.bin", true)]
     [InlineData("ggml-tiny.bin", true)]
-    [InlineData("ggml-base.en-q5_1.bin", false)]
+    [InlineData("ggml-base.en-q5_1.bin", true)]
+    [InlineData("ggml-large-v3-turbo-q8_0.bin", true)]
+    [InlineData("ggml-base-qx.bin", false)]
     [InlineData("whisper.bin", false)]
     public void WhisperModelsAreKnownByTheirName(string path, bool known)
     {
         Assert.Equal(known, WhisperSetup.IsKnownModelName(path));
+    }
+
+    [Theory]
+    [InlineData("ggml-base-q5_1.bin", "2.5.1", false)]
+    [InlineData("ggml-large-v3.bin", "2.5.1", false)]
+    [InlineData("ggml-base-q5_1.bin", null, false)]
+    [InlineData("ggml-base-q5_1.bin", "2.6.0", true)]
+    [InlineData("ggml-large-v3.bin", "2.6.0", true)]
+    [InlineData("ggml-base.bin", "2.3.0", true)]
+    public void QuantizedAndLargeWhisperModelsNeedLapse26(string name, string? version, bool usable)
+    {
+        var folder = TestHost.NewFolder();
+        var values = Values((WhisperSetup.ModelKey, Touch(folder, name)), (WhisperSetup.CliKey, Touch(folder, "whisper-cli")));
+
+        Assert.Equal(usable, WhisperSetup.Check(values, version).Usable);
     }
 
     [Fact]

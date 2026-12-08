@@ -36,5 +36,5 @@ public interface IEngine
     /// <summary>
     /// Gets environment variables the engine needs set from its parameters. Most need none.
     /// </summary>
-    IReadOnlyDictionary<string, string> GetEnvironment(EngineParameterValues values) => new Dictionary<string, string>();
+    IReadOnlyDictionary<string, string> GetEnvironment(EngineParameterValues values, string? version) => new Dictionary<string, string>();
 }

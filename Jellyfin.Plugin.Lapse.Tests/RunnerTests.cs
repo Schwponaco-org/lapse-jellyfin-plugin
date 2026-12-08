@@ -24,7 +24,7 @@ public class RunnerTests
         echo "$@" >> "$0.calls"
         case "$1" in
           --version) echo "lapse 2.3.0" ;;
-          --formats) printf '.srt\n.ass\n' ;;
+          --formats) printf '.srt\n.ass\n.idx\n' ;;
           --vad) echo silero ;;
           ""|--capabilities)
             if [ -f "$0.usage" ]; then cat "$0.usage" >&2; exit 255; fi
@@ -38,6 +38,7 @@ public class RunnerTests
               prev="$a"
             done
             cp "$prev" "$out"
+            case "$*" in *--encoding*) echo recoded >> "$out" ;; esac
             echo '{"mode":"shift","reference":"none","offset_ms":'"$2"',"cues":2,"written":true}' ;;
           *)
             echo "env LAPSE_WHISPER_CLI=$LAPSE_WHISPER_CLI" >> "$0.calls"
@@ -50,6 +51,7 @@ public class RunnerTests
             done
             [ -f "$0.beside" ] && out="${out%.*}.lapse-unsure.${out##*.}"
             cp "$2" "$out"
+            case "$out" in *.idx) cp "${2%.*}.sub" "${out%.*}.sub" ;; esac
             case "$*" in
               *--force*) [ -f "$0.forced" ] && cat "$0.forced" || cat "$0.reply" ;;
               *) cat "$0.reply" ;;
@@ -225,6 +227,62 @@ public class RunnerTests
         Assert.Equal(Path.Combine(folder, "Film.en.shifted.srt"), result.OutputPath);
         Assert.True(File.Exists(result.OutputPath));
         Assert.Empty(Directory.GetFiles(folder, "*.lapse-*"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ThePicturesLapseCopiesForAVobSubAreNotLeftBehind(bool unsure)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // 2.6.0 brings the .sub along to whatever name --output has
+        var (runner, folder, engine) = NewRunner("{\"mode\":\"auto/shifted\",\"reference\":\"vad\",\"offset_ms\":2500,\"ratio\":1,\"verdict\":\"" + (unsure ? "unsure" : "solid") + "\",\"parts\":1,\"written\":true,\"output\":\"x\",\"splits\":[],\"offsets\":[2500]}");
+        if (unsure)
+        {
+            File.WriteAllText(engine + ".beside", string.Empty);
+        }
+
+        var (video, _) = Film(folder);
+        var subtitle = Path.Combine(folder, "Film.en.idx");
+        File.WriteAllText(subtitle, "timestamp: 00:00:01:000, filepos: 000000000\n");
+        File.WriteAllText(Path.Combine(folder, "Film.en.sub"), "pictures");
+
+        var result = await WithSettings(engine, () => runner.RunAsync(new LapseEngine(), video, subtitle, SyncMode.Auto, 6, OutputMode.SidecarOnly));
+
+        Assert.True(result.Success, result.Error);
+        Assert.True(File.Exists(Path.Combine(folder, "Film.en.shifted.idx")));
+        Assert.True(File.Exists(Path.Combine(folder, "Film.en.shifted.sub")));
+        Assert.Empty(Directory.GetFiles(folder, "*.lapse-*"));
+    }
+
+    [Fact]
+    public async Task ASubtitleInSyncIsStillWrittenInThePickedEncoding()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var (runner, folder, engine) = NewRunner(
+            "{\"mode\":\"auto/shifted\",\"reference\":\"vad\",\"offset_ms\":8,\"ratio\":1,\"verdict\":\"solid\",\"parts\":1,\"snapped\":0,\"written\":true,\"output\":\"x\",\"splits\":[],\"offsets\":[8]}",
+            "Usage: lapse <video_or_subtitle> [subtitle] [auto|ols|nosplit|split] [--output <path>] [--no-backup] [--json] [--encoding NAME] [--shift ms]");
+        var (video, subtitle) = Film(folder);
+
+        var result = await WithSettings(
+            engine,
+            () => runner.RunAsync(new LapseEngine(), video, subtitle, SyncMode.Auto, 6, OutputMode.OverwriteWithBackup),
+            ("encoding", "utf8"));
+
+        Assert.False(result.AlreadyInSync);
+        Assert.Equal(0, result.OffsetMs);
+        Assert.Equal(subtitle, result.OutputPath);
+        Assert.Contains("recoded", File.ReadAllText(subtitle), StringComparison.Ordinal);
+        Assert.Contains("--shift 0", Calls(engine), StringComparison.Ordinal);
+        Assert.True(File.Exists(subtitle + ".bak"));
     }
 
     [Fact]

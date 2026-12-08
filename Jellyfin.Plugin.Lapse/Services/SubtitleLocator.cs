@@ -7,6 +7,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Jellyfin.Plugin.Lapse.Data;
 using Jellyfin.Plugin.Lapse.Engines;
@@ -53,7 +54,7 @@ public class SubtitleLocator
             // (jellyfin's record also outlives the file until the next scan, hence File.Exists)
             if (stream.Type != MediaStreamType.Subtitle
                 || string.IsNullOrEmpty(stream.Path)
-                || !SubtitleFormats.IsSubtitle(stream.Path)
+                || !SubtitleFormats.IsRealSubtitle(stream.Path)
                 || !File.Exists(stream.Path)
                 || !seenPaths.Add(stream.Path))
             {
@@ -127,25 +128,26 @@ public class SubtitleLocator
 
         // A season folder holds lots of videos, so only take subtitles named after this one.
         // A folder with a single video keeps the loose matching, that's where "English.srt" lives.
-        var restrictToStem = CountVideoLikeFiles(listing.Files, item.Path!) > 1;
+        var videos = FindVideoLikeFiles(listing.Files, item.Path!);
+        var restrictToStem = videos.Count > 1;
 
-        Collect(listing.Files, stem, restrictToStem, options, seenPaths);
+        Collect(listing.Files, stem, restrictToStem, videos, options, seenPaths);
 
         // Subs/ and Subtitles/ beside the video, plus a folder named after the video (some
         // rippers do that). Inside the per-video folder everything belongs to it.
         foreach (var subfolder in SubfoldersNamed(listing, SubtitleSubfolders))
         {
-            Collect(ReadFolder(subfolder).Files, stem, restrictToStem, options, seenPaths);
+            Collect(ReadFolder(subfolder).Files, stem, restrictToStem, videos, options, seenPaths);
         }
 
         foreach (var ownFolder in SubfoldersNamed(listing, stem.Raw))
         {
             var own = ReadFolder(ownFolder);
-            Collect(own.Files, stem, false, options, seenPaths);
+            Collect(own.Files, stem, false, videos, options, seenPaths);
 
             foreach (var subfolder in SubfoldersNamed(own, SubtitleSubfolders))
             {
-                Collect(ReadFolder(subfolder).Files, stem, false, options, seenPaths);
+                Collect(ReadFolder(subfolder).Files, stem, false, videos, options, seenPaths);
             }
         }
     }
@@ -162,12 +164,12 @@ public class SubtitleLocator
         }
     }
 
-    private static void Collect(string[] files, Stem stem, bool restrictToStem, List<SubtitleOption> options, HashSet<string> seenPaths)
+    private static void Collect(string[] files, Stem stem, bool restrictToStem, List<Stem> videos, List<SubtitleOption> options, HashSet<string> seenPaths)
     {
         foreach (var file in files)
         {
             if (!SubtitleFormats.IsRealSubtitle(file)
-                || (restrictToStem && !stem.Matches(file))
+                || (restrictToStem && (!stem.Matches(file) || videos.Exists(v => v.IsCloserThan(stem, file))))
                 || !seenPaths.Add(file))
             {
                 continue;
@@ -265,21 +267,15 @@ public class SubtitleLocator
     }
 
     // Good enough to tell "one video" from "a whole season": a season is ripped one way,
-    // so count files with the same extension as the item.
-    private static int CountVideoLikeFiles(string[] files, string itemPath)
+    // so take the files with the same extension as the item.
+    private static List<Stem> FindVideoLikeFiles(string[] files, string itemPath)
     {
         var itemExtension = Path.GetExtension(itemPath);
-        var count = 0;
 
-        foreach (var file in files)
-        {
-            if (string.Equals(Path.GetExtension(file), itemExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                count++;
-            }
-        }
-
-        return count;
+        return files
+            .Where(file => string.Equals(Path.GetExtension(file), itemExtension, StringComparison.OrdinalIgnoreCase))
+            .Select(file => new Stem(Path.GetFileNameWithoutExtension(file)))
+            .ToList();
     }
 
     private sealed record FolderListing(string[] Files, string[] Directories);
@@ -304,6 +300,12 @@ public class SubtitleLocator
 
             return name.StartsWith(Raw, StringComparison.OrdinalIgnoreCase)
                 || Simplify(name).StartsWith(_simple, StringComparison.Ordinal);
+        }
+
+        // "Show - 10.en.srt" starts like "Show - 1" too, but belongs to the longer name
+        public bool IsCloserThan(Stem other, string file)
+        {
+            return _simple.Length > other._simple.Length && Matches(file);
         }
 
         private static string Simplify(string value)

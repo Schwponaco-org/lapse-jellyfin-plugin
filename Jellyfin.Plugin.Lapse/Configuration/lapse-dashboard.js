@@ -1446,7 +1446,7 @@
         Dashboard.showLoadingMsg();
 
         // the automatic run settings share this tab and its Save button
-        lapsePost('Lapse/Libraries', payload).then(function () {
+        (payload.Libraries.length ? lapsePost('Lapse/Libraries', payload) : Promise.resolve()).then(function () {
             return lapsePost('Lapse/Settings', collectSettings(view));
         }).then(function () {
             Dashboard.hideLoadingMsg();
@@ -1654,7 +1654,7 @@
 
         queuePollTimer = setTimeout(function () {
             refreshQueue(view).then(function () {
-                if (queuePolling) {
+                if (queuePolling && document.body.contains(view)) {
                     scheduleQueuePoll(view, queueWasRunning ? 2000 : 10000);
                 }
             });
@@ -2847,6 +2847,10 @@
 
             body.OutputPath = outputPath;
             body.Placement = view.querySelector('#lapseSubToSubPlacement').value;
+        } else {
+            body.OutputMode = currentSettings && currentSettings.OutputMode === 'OverwriteNoBackup'
+                ? 'OverwriteNoBackup'
+                : 'OverwriteWithBackup';
         }
 
         attemptSubToSubSync(view, body);
@@ -3334,7 +3338,7 @@
         // so nothing goes in front of it.
         input.value = token
             ? (ApiClient.getUrl('Lapse/Webhook/Arr') + '?token=' + token)
-            : 'Press "Generate a new URL" to create one.';
+            : 'Press "Make a new URL" to create one.';
         view.querySelector('#lapseBazarrCommand').value = token
             ? 'curl -fsS -H "Content-Type: text/plain" --data-binary {{episode}} "' + ApiClient.getUrl('Lapse/Webhook/Path') + '?token=' + token + '"'
             : '';
@@ -3867,7 +3871,12 @@
 
     // one endpoint for the whole page, so always send everything (a partial object would blank the rest)
     function collectSettings(view) {
-        var saved = currentSettings || {};
+        // saving a form that was never filled in would blank everything
+        if (!currentSettings) {
+            throw new Error('The settings have not loaded yet. Reload the page and try again.');
+        }
+
+        var saved = currentSettings;
 
         var payload = {
             OutputMode: selectedOutputMode(view),
@@ -3882,7 +3891,8 @@
             AutoTranslateSkipExisting: view.querySelector('#lapseAutoTranslateSkipExisting').checked,
             SkipSyncedInUnattendedRuns: view.querySelector('#lapseSkipSyncedInUnattendedRuns').checked,
             AutoSyncNewSubtitles: view.querySelector('#lapseAutoSyncNewSubtitles').checked,
-            SubtitleAccessUserIds: selectedAccessUserIds(view),
+            SubtitleAccessUserIds: view.querySelector('.lapseAccessUser')
+                ? selectedAccessUserIds(view) : (saved.SubtitleAccessUserIds || []),
             SidecarSuffix: view.querySelector('#lapseSidecarSuffix').value,
             LowConfidenceAction: selectedRadio(view, 'lapseLowConfidence', 'Sidecar'),
             ConfidenceSigma: parseFloat(view.querySelector('#lapseConfidenceSigma').value) || 8,
@@ -3901,7 +3911,8 @@
             NtfyUrl: view.querySelector('#lapseNtfyUrl').value.trim() || null,
             DiscordWebhookUrl: view.querySelector('#lapseDiscordWebhookUrl').value.trim() || null,
             ExtractEmbeddedEnabled: view.querySelector('#lapseExtractEnabled').checked,
-            ExtractLibraryIds: selectedExtractLibraryIds(view),
+            ExtractLibraryIds: view.querySelector('.lapseExtractLibrary')
+                ? selectedExtractLibraryIds(view) : (saved.ExtractLibraryIds || []),
             ExtractLanguages: view.querySelector('#lapseExtractLanguages').value.trim() || null,
             ExtractTrackFilter: view.querySelector('#lapseExtractTrackFilter').value || 'All',
             ExtractSkipExisting: view.querySelector('#lapseExtractSkipExisting').checked,

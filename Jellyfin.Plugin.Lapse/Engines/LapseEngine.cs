@@ -140,7 +140,7 @@ public partial class LapseEngine : IEngine
         }
 
         // only once the model and whisper-cli are really there, see WhisperSetup
-        if (runtime.HasFlag("--whisper") && WhisperSetup.Check(values).Usable)
+        if (runtime.HasFlag("--whisper") && WhisperSetup.Check(values, runtime.Version).Usable)
         {
             values.AddText(args, WhisperSetup.ModelKey, "--whisper");
         }
@@ -163,11 +163,11 @@ public partial class LapseEngine : IEngine
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<string, string> GetEnvironment(EngineParameterValues values)
+    public IReadOnlyDictionary<string, string> GetEnvironment(EngineParameterValues values, string? version)
     {
         var environment = new Dictionary<string, string>();
 
-        if (WhisperSetup.Check(values) is { Usable: true, Cli: { } cli })
+        if (WhisperSetup.Check(values, version) is { Usable: true, Cli: { } cli })
         {
             environment[WhisperSetup.CliVariable] = cli;
         }
@@ -340,9 +340,9 @@ public partial class LapseEngine : IEngine
             Description = "A subtitle goes back out in whatever it came in as unless this is set, which is "
                 + "what you want almost every time. Pick an encoding and every result is written that way "
                 + "instead, which is the quick way to get a library of mixed UTF-16 and codepage files down "
-                + "to one. The engine cannot tell one ASCII compatible codepage from another, so converting "
-                + "one to UTF-8 reads it as ISO-8859-1: right for Western European subtitles, wrong for "
-                + "Cyrillic and CJK, where the result is valid UTF-8 with the wrong letters in it. .sup and "
+                + "to one. From LAPSE 2.6.0 a file in an old codepage is told apart by its letters, so Western "
+                + "and Central European and Cyrillic subtitles come out right. Older builds read all of them as "
+                + "Western European. CJK codepages are not recognised and come out with the wrong letters. .sup and "
                 + ".idx hold pictures rather than text and are left alone either way.",
             Flag = "--encoding",
             Kind = EngineParameterKind.Select,
@@ -353,7 +353,7 @@ public partial class LapseEngine : IEngine
         descriptor.Parameters[^1].Options.Add(new EngineParameterOption("utf8-bom", "UTF-8 with a byte order mark"));
         descriptor.Parameters[^1].Options.Add(new EngineParameterOption("utf16le", "UTF-16 little endian"));
         descriptor.Parameters[^1].Options.Add(new EngineParameterOption("utf16be", "UTF-16 big endian"));
-        descriptor.Parameters[^1].Options.Add(new EngineParameterOption("latin1", "ISO-8859-1 (Latin-1)"));
+        descriptor.Parameters[^1].Options.Add(new EngineParameterOption("latin1", "Latin-1 (Windows-1252)"));
 
         descriptor.Parameters.Add(new EngineParameter
         {
@@ -363,7 +363,7 @@ public partial class LapseEngine : IEngine
                 + "and shouting over gunfire all count as speech. Point this at a whisper.cpp model and LAPSE "
                 + "only trusts the stretches whisper hears words in, which makes the right answer stand out "
                 + "more on a busy soundtrack. Keep the file's own name (ggml-base.en.bin for English, "
-                + "ggml-base.bin for anything else). The first sync of a film transcribes it, about two "
+                + "ggml-base.bin for anything else). Quantized and large models need LAPSE 2.6.0. The first sync of a film transcribes it, about two "
                 + "minutes for a two hour film on a recent machine and a lot longer on a small server without "
                 + "a GPU, after that it's cached. Blank leaves it off.",
             Flag = "--whisper",
