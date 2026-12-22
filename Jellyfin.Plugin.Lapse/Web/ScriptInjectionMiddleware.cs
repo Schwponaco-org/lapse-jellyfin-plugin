@@ -102,7 +102,7 @@ public class ScriptInjectionMiddleware
 
         var injected = html is null
             ? null
-            : WebClientInjection.Inject(html, WebClientInjection.GetWebBasePath(context.Request.Path.Value!));
+            : WebClientInjection.Inject(html, ".");
 
         if (injected is null)
         {
