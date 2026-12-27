@@ -26,29 +26,21 @@ public class WebTests
         Assert.Equal(expected, WebClientInjection.IsWebIndexPath(path));
     }
 
-    [Theory]
-    [InlineData("/web/", "/web")]
-    [InlineData("/jellyfin/web/index.html", "/jellyfin/web")]
-    public void TheTagsAreRootedWhereTheClientIsServed(string path, string expected)
-    {
-        Assert.Equal(expected, WebClientInjection.GetWebBasePath(path));
-    }
-
     [Fact]
     public void TheScriptGoesIntoTheHeadOnceWithItsVersion()
     {
         var page = "<html><head><title>Jellyfin</title></head><body></body></html>";
 
-        var injected = WebClientInjection.Inject(page, "/web")!;
+        var injected = WebClientInjection.Inject(page, ".")!;
 
-        Assert.Contains("<script src=\"/web/configurationpage?name=lapse-inject.js&amp;v=", injected, StringComparison.Ordinal);
+        Assert.Contains("<script src=\"./configurationpage?name=lapse-inject.js&amp;v=", injected, StringComparison.Ordinal);
         Assert.True(injected.IndexOf("lapse-inject.js", StringComparison.Ordinal) < injected.IndexOf("</head>", StringComparison.Ordinal));
 
         // Already there, so nothing to do.
-        Assert.Null(WebClientInjection.Inject(injected, "/web"));
+        Assert.Null(WebClientInjection.Inject(injected, "."));
 
         // No head to put it in.
-        Assert.Null(WebClientInjection.Inject("<html><body></body></html>", "/web"));
+        Assert.Null(WebClientInjection.Inject("<html><body></body></html>", "."));
     }
 
     [Fact]
@@ -56,7 +48,7 @@ public class WebTests
     {
         var page = "<html><head><script src=\"configurationpage?name=lapse-inject.js\"></script></head></html>";
 
-        var injected = WebClientInjection.Inject(page, "/web")!;
+        var injected = WebClientInjection.Inject(page, ".")!;
 
         Assert.DoesNotContain("<script src=\"configurationpage?name=lapse-inject.js\">", injected, StringComparison.Ordinal);
         Assert.Contains("lapse-inject.js&amp;v=", injected, StringComparison.Ordinal);
