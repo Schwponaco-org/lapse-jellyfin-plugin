@@ -283,7 +283,7 @@ public partial class LapseEngine : IEngine
         {
             Key = "audioTrack",
             Label = "Audio track",
-            Description = "Which audio stream to listen to, counting from 0. Blank lets the engine pick, which is normally what you want.",
+            Description = "Which audio stream to listen to, counting from 0. Blank lets the engine pick, which is normally what you want. From LAPSE 2.6.1 it passes over commentary and audio description.",
             Flag = "--audio-track",
             Kind = EngineParameterKind.Number,
             Minimum = 0,
@@ -294,7 +294,7 @@ public partial class LapseEngine : IEngine
         {
             Key = "subTrack",
             Label = "Embedded subtitle track",
-            Description = "Which subtitle stream inside the video to use as the reference, counting from 0. Blank lets the engine pick.",
+            Description = "Which subtitle stream inside the video to use as the reference, counting from 0. Blank lets the engine pick, and from LAPSE 2.6.1 it then listens to the audio when that track does not give a sure answer. A track picked here is used either way.",
             Flag = "--sub-track",
             Kind = EngineParameterKind.Number,
             Minimum = 0,

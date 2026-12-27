@@ -1,7 +1,7 @@
 ---
 name: "LAPSE"
 guid: "486090e1-ca92-46e1-8549-9f6bb914a1d0"
-version: "2.2.3.0"
+version: "2.2.4.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Sync subtitles to audio (or subtitle to subtitle) using the LAPSE engine. Open Settings after installing to set it up."
@@ -21,22 +21,13 @@ owner: "rs-jensen"
 artifacts:
 - "Jellyfin.Plugin.Lapse.dll"
 changelog: >
-  Works with LAPSE 2.6.0. Syncing a VobSub no longer leaves a copy of its .sub
-  behind, quantized and large whisper models can be used, and a subtitle that is
-  already in sync is still converted when an encoding is picked.
+  Works with LAPSE 2.6.1, which finds cuts and frame rates better and listens to
+  the audio when a subtitle track inside the video gives no sure answer.
 
-  Subtitles in old code pages are read with the right letters when they are
-  shifted, converted or translated. Danish, German, French, Polish and others
-  could be taken for Arabic or Cyrillic. UTF-16 without a byte order mark is
-  read too.
+  The menu entries load when Jellyfin sits behind a proxy that serves it under
+  another path. Thanks to vvigilante.
 
-  Show - 1 no longer picks up the subtitles of Show - 10. The .sub of a VobSub
-  is not listed as a subtitle of its own, and Undo removes it with the .idx.
+  An episode no longer picks up the subtitles of the next one when the two are
+  in different containers, such as .mkv and .mp4 in the same folder.
 
-  Stopping a bulk run keeps what it had already written under Undo, and an odd
-  character in an engine's error can no longer make the settings unreadable.
-
-  Subtitle to subtitle overwrites the input when the box is unticked. Saving the
-  settings before they have loaded no longer blanks them. Font and spacing in
-  the player keeps the height, and the panel closes when the next episode
-  starts.
+  The README is shorter, with the details in docs.

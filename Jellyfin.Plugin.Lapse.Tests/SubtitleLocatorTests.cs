@@ -138,6 +138,22 @@ public class SubtitleLocatorTests
         Assert.Equal(new[] { secondSub }, locator.GetExternalSubtitles(Item(Path.Combine(folder, second + ".mkv"))).Select(s => s.Path));
     }
 
+    [Theory]
+    [InlineData(".mkv", ".mp4")]
+    [InlineData(".m2ts", ".m2ts")]
+    public void AnEpisodeInAnotherContainerKeepsItsSubtitles(string firstType, string secondType)
+    {
+        var folder = TestHost.NewFolder();
+        Touch(Path.Combine(folder, "Show S01E01" + firstType));
+        Touch(Path.Combine(folder, "Show S01E02" + secondType));
+        var first = Touch(Path.Combine(folder, "Show S01E01.en.srt"));
+        var second = Touch(Path.Combine(folder, "Show S01E02.en.srt"));
+        var locator = new SubtitleLocator();
+
+        Assert.Equal(new[] { first }, locator.GetExternalSubtitles(Item(Path.Combine(folder, "Show S01E01" + firstType))).Select(s => s.Path));
+        Assert.Equal(new[] { second }, locator.GetExternalSubtitles(Item(Path.Combine(folder, "Show S01E02" + secondType))).Select(s => s.Path));
+    }
+
     [Fact]
     public void ASubtitleDeletedSinceTheLastScanIsNotOffered()
     {

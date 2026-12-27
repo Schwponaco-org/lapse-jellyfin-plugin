@@ -71,7 +71,8 @@ public static class WebClientInjection
     private static readonly Lazy<string> Version = new(BuildVersion);
 
     /// <summary>
-    /// Builds the script and stylesheet tags, rooted at the web client's base path (works behind a base URL too).
+    /// Builds the script and stylesheet tags. The middleware passes ".", relative to the page, so they
+    /// load behind a proxy that serves Jellyfin under another path.
     /// </summary>
     public static string BuildTags(string webBasePath)
     {
@@ -145,19 +146,6 @@ public static class WebClientInjection
 
         return path.EndsWith("/web/", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/web/index.html", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Works out the base path the web client is served under, from the request path.
-    /// </summary>
-    public static string GetWebBasePath(string path)
-    {
-        if (path.EndsWith("/index.html", StringComparison.OrdinalIgnoreCase))
-        {
-            return path[..^"/index.html".Length];
-        }
-
-        return path.TrimEnd('/');
     }
 
     /// <summary>
